@@ -1,6 +1,6 @@
 # HerdrScheduler
 
-在 herdr 裡定時派「工單」給 Claude Code。每個排程是一張固定的工單：在哪個資料夾、用什麼指令啟動 Claude、要交代什麼任務。到點時自動把任務送進對應的 pane；pane 不在就開一個新的。設計細節見 `設計文件.md`。
+在 herdr（或 herdr app）裡定時派「工單」給 Claude Code。每個排程是一張固定的工單：在哪個資料夾、用什麼指令啟動 Claude、要交代什麼任務。到點時自動把任務送進對應的 pane；pane 不在就開一個新的。設計細節見 `設計文件.md`。
 
 ## 怎麼用
 
@@ -22,6 +22,28 @@ Claude 會直接新增、修改，並告訴你下次觸發時間和實際的啟�
 
 **立刻執行**：在「排程器」tab 用 ↑↓ 選排程、按 `r`；或跟 Claude 說「XX 現在跑一次」；或 `hsched run-now <id>`。都會馬上開 pane，Claude 啟動約一分鐘後送出任務。
 
+## 在 herdr app 裡（0.3.0 起）
+
+排程器可以在 herdr（終端機版）或 herdr app 裡跑，**一次只會有一個在跑**：`install.json` 的 `host` 記著是哪一個（`herdr` 或 `hc`），另一邊的排程器檢查時什麼都不做，也不會再開排程器。沒有 `host` 就是 `herdr`，舊的安裝不受影響。
+
+在 app 裡（`host = hc`）：
+
+- **排程器**是 app 裡「排程」space 的「排程器」分頁（一個跑 `plugin/scheduler-pane.mjs --host hc` 的 terminal），畫面和按鍵跟 herdr 版一樣。關掉 app 視窗它也會繼續跑。
+- **誰把它開起來**：app 裡每個新開的 Claude session 啟動時，會檢查排程器有沒有在跑，沒有就開一個（Claude Code 插件的 SessionStart hook）。重開機之後，開 app、開一個 Claude，排程器就回來了。也可以手動 `hsched ensure`。
+- **工單**：每個排程一個分頁（名稱就是排程 id），直接啟動 Claude，不先開 PowerShell。Claude 結束時分頁就會關掉，下次觸發會用 `--resume` 接回原本的對話。
+- **通知**用 Windows 通知。
+- space 和分頁的名稱是用 `herdr-app do` 改的，app 視窗沒開時會先顯示資料夾名稱和編號，不影響執行。
+
+**從 herdr 換到 app**（在 app 裡的 PowerShell 執行，要等沒有排程在執行中）：
+
+```
+hsched host hc        換到 app；有排程在執行中會拒絕
+hsched ensure         立刻開排程器（不然就等下一個 Claude session 啟動）
+hsched doctor         每一項都是 OK 就好了
+```
+
+herdr 那邊的「排程器」tab 換過去之後只會顯示「不在這裡跑」，可以關掉。要換回來：`hsched host herdr`，app 裡的排程器分頁會自己結束。
+
 ## 手動指令（hsched）
 
 ```
@@ -34,6 +56,8 @@ hsched run-now <id>             立刻執行一次（不影響固定時間）
 hsched log [<id>]               執行紀錄
 hsched result --last <id>       最近一次的結果
 hsched doctor                   檢查安裝與排程器狀態
+hsched host [herdr|hc]          排程器在哪裡跑（herdr 或 herdr app）；給參數就換過去
+hsched ensure                   herdr app：排程器分頁沒在跑就開一個
 ```
 
 每個指令都可以加 `--json`。

@@ -1,11 +1,14 @@
 // The scheduler pane: once a minute write the heartbeat, run `hsched tick` in a child
 // process (a crash there never takes this pane down), and redraw the overview.
+// --host hc: the same loop in a terminal of the herdr app (see lib/hcscheduler.mjs).
 import { setup } from './common.mjs'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 
-setup()
+const opts = setup()
+const HOST = opts.host === 'hc' ? 'hc' : 'herdr'
 const { files, TOOL_ROOT } = await import('../lib/paths.mjs')
+const { configuredHost } = await import('../lib/host.mjs')
 const { writeJson, loadState } = await import('../lib/store.mjs')
 const ops = await import('../lib/ops.mjs')
 
@@ -17,7 +20,23 @@ let selected = 0
 let ids = []
 let message = null // { text, at }
 
+const STARTED = Date.now()
 function beat() {
+  if (HOST === 'hc') {
+    // Exactly one scheduler: stop if the app is no longer the host, or another terminal took over.
+    try {
+      const rec = loadState().hc_scheduler
+      const mine = process.env.HC_TERMINAL_ID
+      if (configuredHost() !== 'hc' || (Date.now() - STARTED > 30000 && rec?.address && mine && rec.address !== mine)) {
+        process.stdout.write(`\n排程器已移到別處（host=${configuredHost()}，目前的排程器 terminal：${rec?.address ?? '-'}），這個分頁結束。\n`)
+        process.exit(0)
+      }
+    } catch {}
+    try {
+      writeJson(files().heartbeatHc, { at: new Date().toISOString(), terminal: process.env.HC_TERMINAL_ID ?? null, pid: process.pid })
+    } catch {}
+    return
+  }
   try {
     writeJson(files().heartbeat, { at: new Date().toISOString(), pane_id: process.env.HERDR_PANE_ID ?? null, pid: process.pid })
   } catch {}
@@ -28,7 +47,8 @@ function runTick() {
   ticking = true
   const started = Date.now()
   lastTickStart = started
-  execFile(process.execPath, [CLI, 'tick', '--json'], { encoding: 'utf8', timeout: 5 * 60 * 1000, windowsHide: true, env: process.env }, (error, stdout, stderr) => {
+  const args = HOST === 'hc' ? [CLI, 'tick', '--host', 'hc', '--json'] : [CLI, 'tick', '--json']
+  execFile(process.execPath, args, { encoding: 'utf8', timeout: 5 * 60 * 1000, windowsHide: true, env: process.env }, (error, stdout, stderr) => {
     ticking = false
     let out = null
     try { out = JSON.parse(stdout) } catch {}
@@ -76,7 +96,9 @@ async function draw() {
   if (lastTick) lines.push(`上次檢查：${lastTick.at.toLocaleTimeString('zh-TW', { hour12: false })}（${lastTick.ms} ms）${lastTick.ok ? '' : ` 失敗：${JSON.stringify(lastTick.detail).slice(0, 200)}`}`)
   if (message && Date.now() - message.at < 60000) lines.push(message.text)
   lines.push('↑↓ 選排程　r 立刻執行選到的排程　t 立刻檢查一次')
-  lines.push('關掉這個 pane 的話，排程會停到它被重新打開為止（看門狗會自動重開）。')
+  lines.push(HOST === 'hc'
+    ? '關掉這個分頁的話，排程會停到下一個 Claude session 開啟時（會自動重開），或執行 hsched ensure。'
+    : '關掉這個 pane 的話，排程會停到它被重新打開為止（看門狗會自動重開）。')
   process.stdout.write('\x1b[2J\x1b[H' + lines.join('\n') + '\n')
 }
 

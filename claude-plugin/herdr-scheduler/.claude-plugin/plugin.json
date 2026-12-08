@@ -1,7 +1,7 @@
 {
   "name": "herdr-scheduler",
-  "version": "0.2.0",
-  "description": "HerdrScheduler: lets Claude add, change and inspect scheduled work orders (MCP tools), and lets scheduled work panes report readiness and turn results (hooks). Hooks do nothing outside scheduled panes.",
+  "version": "0.3.0",
+  "description": "HerdrScheduler: lets Claude add, change and inspect scheduled work orders (MCP tools), and lets scheduled work panes report readiness and turn results (hooks). In the herdr app, a session start also restarts the scheduler terminal if it stopped. Otherwise hooks do nothing outside scheduled panes.",
   "author": { "name": "jijiahuang" },
   "mcpServers": {
     "herdr-scheduler": {

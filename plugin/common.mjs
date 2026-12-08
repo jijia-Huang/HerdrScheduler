@@ -6,6 +6,7 @@ export function setup() {
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--home') opts.home = argv[++i]
     else if (argv[i] === '--plugin-id') opts.pluginId = argv[++i]
+    else if (argv[i] === '--host') opts.host = argv[++i]
     else opts.rest.push(argv[i])
   }
   if (opts.home) process.env.HERDR_SCHEDULER_HOME = opts.home

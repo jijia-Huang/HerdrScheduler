@@ -21,9 +21,11 @@ const USAGE = `hsched <command> [options]
   result <run_id> | --last <id> 某次執行的結果
   tick                          推進一次（排程器 pane 每分鐘呼叫）
   doctor                        檢查安裝狀態
+  host [herdr|hc]               排程器在哪裡跑：herdr（終端機版的插件）或 hc（herdr app 的 mod）
+  ensure                        herdr app：排程器 terminal 沒在跑就開一個（--force 一律重開）
   install                       產生 herdr 插件設定、寫入啟動器（見 README）
 
-  共通選項：--json 輸出 JSON`
+  共通選項：--json 輸出 JSON；--home <dir> 改用另一個資料夾（測試用）`
 
 function parse(argv) {
   const pos = []
@@ -87,6 +89,7 @@ function human(cmd, r) {
 
 async function main() {
   const { pos, opt } = parse(process.argv.slice(2))
+  if (opt.home) process.env.HERDR_SCHEDULER_HOME = opt.home
   const [cmd, ...rest] = pos
   if (!cmd || opt.help) { console.log(USAGE); return 0 }
   let result
@@ -107,12 +110,27 @@ async function main() {
     case 'result': result = await ops.getResult(opt.last ? { id: rest[0] } : { run_id: rest[0] }); break
     case 'tick': {
       const { tick } = await import('../lib/tick.mjs')
-      result = await tick()
+      result = await tick({ host: opt.host ?? 'herdr' })
+      if (result.ticked) {
+        // For the app mod's strip: the soonest fire and the runs in progress.
+        const { schedules } = await ops.listSchedules()
+        const next = schedules.filter(s => s.next_fire).sort((a, b) => Date.parse(a.next_fire) - Date.parse(b.next_fire))[0]
+        result.next = next ? { id: next.id, at: next.next_fire } : null
+        result.running = schedules.filter(s => s.run).map(s => ({ id: s.id, state: s.run.state }))
+      }
       break
     }
     case 'doctor': {
       const { doctor } = await import('../lib/doctor.mjs')
       result = await doctor()
+      break
+    }
+    case 'host':
+      result = rest[0] ? await ops.setHost({ host: rest[0], force: opt.force }) : await ops.getHost()
+      break
+    case 'ensure': {
+      const { ensureHcScheduler } = await import('../lib/hcscheduler.mjs')
+      result = await ensureHcScheduler({ reason: opt.reason ?? 'hsched ensure', force: !!opt.force })
       break
     }
     case 'install': {

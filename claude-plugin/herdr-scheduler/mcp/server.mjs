@@ -44,7 +44,7 @@ const SCHEDULE_FIELDS = {
   args: { type: 'array', items: { type: 'string' }, description: 'Extra arguments added on every launch, e.g. ["--model", "opus"]. Default [].' },
   reuse: { type: 'string', enum: ['continue', 'clear', 'fresh'], description: 'continue (default): same pane and conversation each time, so the agent remembers earlier runs. clear: same pane, but /clear before each run. fresh: new pane and conversation every run.' },
   on_busy: { type: 'string', enum: ['queue', 'skip'], description: 'If the agent is still busy when it fires: queue (default) sends when it becomes idle; skip drops this run.' },
-  on_missed: { type: 'string', enum: ['run_once', 'skip'], description: 'If herdr was not running at the fire time: run_once (default) runs once when it can; skip does not catch up.' },
+  on_missed: { type: 'string', enum: ['run_once', 'skip'], description: 'If the scheduler was not running at the fire time (herdr, or the herdr app, closed): run_once (default) runs once when it can; skip does not catch up.' },
   enabled: { type: 'boolean', description: 'false pauses the schedule. Default true.' },
   note: { type: 'string', description: 'Free text for people, e.g. what the schedule is for.' },
   new_args: { type: 'array', items: { type: 'string' }, description: 'Advanced. Arguments for a new conversation; {session} becomes a new UUID. Default ["--session-id", "{session}"].' },
@@ -67,10 +67,10 @@ const TOOLS = [
   },
   {
     name: 'schedule_add',
-    description: 'Create a schedule: at each cron time HerdrScheduler sends `task` to a Claude Code pane in the herdr "排程" workspace (starting or resuming the agent when needed). Returns the next fire time and the launch command; tell the user both so they can confirm. Use dry_run first when unsure.',
+    description: 'Create a schedule: at each cron time HerdrScheduler sends `task` to a Claude Code pane in the "排程" workspace of herdr, or the "排程" space of the herdr app (starting or resuming the agent when needed). Returns the next fire time and the launch command; tell the user both so they can confirm. Use dry_run first when unsure.',
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'New schedule id: 1-48 lowercase letters, digits and "-", e.g. "weekly-slot-test". Also used as the herdr tab name.' }, ...SCHEDULE_FIELDS },
+      properties: { id: { type: 'string', description: 'New schedule id: 1-48 lowercase letters, digits and "-", e.g. "weekly-slot-test". Also used as the tab name.' }, ...SCHEDULE_FIELDS },
       required: ['id', 'when', 'cwd', 'task'],
       additionalProperties: false,
     },
@@ -112,14 +112,14 @@ const TOOLS = [
   },
   {
     name: 'scheduler_status',
-    description: 'Check that HerdrScheduler is installed and running: herdr plugin, scheduler heartbeat, report hook, data folder. Use when runs do not happen.',
+    description: 'Check that HerdrScheduler is installed and running: which program runs the scheduler (herdr or the herdr app), its scheduler pane/terminal and heartbeat, report hook, data folder. Use when runs do not happen.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     run: () => doctor(),
   },
 ]
 
 const INSTRUCTIONS = [
-  'HerdrScheduler: scheduled work orders for Claude Code inside herdr.',
+  'HerdrScheduler: scheduled work orders for Claude Code inside herdr or the herdr app.',
   'When the user asks to schedule, repeat, or periodically run something with an agent ("每週一早上跑…", "每天幫我…", "排程"), or asks about scheduled runs and their results, use these tools directly instead of editing files or giving the user commands to run.',
   'After schedule_add or schedule_update, tell the user the next fire time and launch command from the result.',
   'Errors come back as {code, message, hint}; fix the input as the hint says and call again.',
@@ -137,7 +137,7 @@ async function handle({ id, method, params }) {
     return {
       protocolVersion: params?.protocolVersion ?? '2025-06-18',
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'herdr-scheduler', version: '0.1.0' },
+      serverInfo: { name: 'herdr-scheduler', version: '0.3.0' },
       instructions: INSTRUCTIONS,
     }
   }

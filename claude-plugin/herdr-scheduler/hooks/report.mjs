@@ -3,15 +3,35 @@
 //   SessionStart -> reports/<id>.json       (Claude is ready; current session id)
 //   Stop         -> reports/<id>.turn.json  (a turn ended; last reply; background tasks)
 // Self-contained on purpose: the installed plugin is a cached copy without the tool's lib.
-import { mkdirSync, writeFileSync, renameSync, appendFileSync } from 'node:fs'
+// Also, in the herdr app (host = hc): a session start makes sure the scheduler terminal runs.
+import { mkdirSync, writeFileSync, renameSync, appendFileSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-
-const id = process.env.HERDR_SCHEDULER_ID
-if (!id || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(id)) process.exit(0)
+import { spawn } from 'node:child_process'
 
 const home = process.env.HERDR_SCHEDULER_HOME
   || join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'herdr-scheduler')
+
+const readJson = path => {
+  try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return null }
+}
+
+// Cheap check (two small files); the real work runs detached so Claude never waits for it.
+if (process.argv[2] === 'SessionStart' && process.env.HC_TERMINAL_ID) {
+  const info = readJson(join(home, 'install.json'))
+  const hb = readJson(join(home, 'heartbeat-hc.json'))
+  const stale = !hb?.at || Date.now() - Date.parse(hb.at) > 2 * 60 * 1000
+  if (info?.host === 'hc' && stale && info.tool_root && existsSync(join(info.tool_root, 'bin', 'hsched.mjs'))) {
+    try {
+      const child = spawn(info.node || process.execPath, [join(info.tool_root, 'bin', 'hsched.mjs'), 'ensure', '--reason', 'Claude session start', '--json'], { detached: true, stdio: 'ignore', windowsHide: true })
+      child.on('error', () => {})
+      child.unref()
+    } catch {}
+  }
+}
+
+const id = process.env.HERDR_SCHEDULER_ID
+if (!id || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(id)) process.exit(0)
 const dir = join(home, 'reports')
 const hook = process.argv[2]
 
