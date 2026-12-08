@@ -180,3 +180,13 @@ test('switching host waits until no run is in progress', async () => {
   const s = loadState(); s.schedules.job.run = null; saveState(s)
   assert.deepEqual(await ops.setHost({ host: 'herdr' }), { host: 'herdr', before: 'hc', changed: true })
 })
+
+test('reinstalling keeps the host', async () => {
+  const { install: reinstall } = await import('../../lib/install.mjs')
+  const { readFileSync } = await import('node:fs')
+  install('hc')
+  await reinstall({ 'plugin-out': mkdtempSync(join(tmpdir(), 'hsched-plugin-')) })
+  const info = JSON.parse(readFileSync(join(home, 'install.json'), 'utf8'))
+  assert.equal(info.host, 'hc')
+  assert.ok(info.tool_root)
+})
